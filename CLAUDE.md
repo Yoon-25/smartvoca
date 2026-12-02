@@ -9,6 +9,7 @@
 - **리포지토리**: `https://github.com/Yoon-25/smartvoca` (private, `main`)
 - **상태**: 구현 1~6단계와 설정·단축 키 등 추가 기능 완료. 웹 버전(Flask, 로컬 실행) 추가 (2026-11-25, ADR-012). 다음 작업 안내는 `ai-agent/claude/작업계획_261104_다음작업.md` 참조
 - **라이선스**: 코드 MIT(`LICENSE`), 데이터 CC BY-SA 4.0(`LICENSE-DATA.md`) (2026-12-02, ADR-016)
+- **저장소**: SQLite로 전환 (2026-12-02, ADR-014). 실제 학습 데이터 이전은 사용자 확인 후 `python -m src.storage.migrate_files`로 진행
 
 ### 기술 스택
 
@@ -19,7 +20,7 @@
 | 언어 | Python 3.11 |
 | 주요 라이브러리 | PyQt6 6.12 (데스크톱 GUI), Flask 3.x (웹 버전, ADR-012), 표준 라이브러리 (csv, json, unittest) |
 | 프론트엔드 | PyQt6 데스크톱 화면 (QStackedWidget 기반 단일 창) |
-| DB | 없음. CSV(단어장, 이력)와 JSON(설정, 진도) 파일 저장 |
+| DB | SQLite 단일 파일 (`data/voca.db`, 환경변수 `DB_PATH`로 변경, ADR-014). CSV는 불러오기·내보내기, JSON은 이전 원본 |
 | 실행 환경 | Windows 11, 프로젝트 루트에서 `python -m src.main` (데스크톱) 또는 `python -m src.web` (웹, http://127.0.0.1:5000) |
 
 ## 상위 정책 참조
@@ -90,12 +91,12 @@ smartvoca/
 ## 테스트 및 배포
 
 - 테스트 실행 방법 (프로젝트 루트):
-  - 전체: `python -m unittest discover -s tests -t .` (현재 183개, 화면 테스트는 offscreen으로 실행, 웹 테스트는 Flask test client)
+  - 전체: `python -m unittest discover -s tests -t .` (현재 204개, 화면 테스트는 offscreen으로 실행, 웹 테스트는 Flask test client)
   - 파일 하나: `python -m unittest tests.test_quiz`
-  - 테스트 ID와 요구사항 매핑: `docs/VocaFlashcard_Test_Specification_v1.5_261202.md`
+  - 테스트 ID와 요구사항 매핑: `docs/VocaFlashcard_Test_Specification_v1.6_261202.md`
 - 실행 방식: 데스크톱 `python -m src.main` (PyQt6 설치 필요: `pip install PyQt6`, 설치 전 승인 필요). 웹 `python -m src.web` (Flask 설치 필요: `pip install -r requirements.txt`). 데스크톱과 웹을 동시에 실행하지 않는다 (같은 `data/` 파일을 씀)
 - 배포: 아직 없음. 개인 PC에서 직접 실행한다.
-- 학습 데이터(`data/settings.json`, `progress.json`, `study_history.csv`, `reports/`)는 .gitignore에 있다. 커밋하지 않는다.
+- 학습 데이터(`data/voca.db*`, 이전 원본 `settings.json`, `progress.json`, `study_history.csv`, `reports/`)는 .gitignore에 있다. 커밋하지 않는다.
 - 알려진 함정:
   - 한글 글꼴이 없는 환경(오프스크린 캡처 등)에서는 한글이 네모로 보인다. 화면 판단은 실제 Windows에서 한다.
   - `ui/` 파일의 줄 수는 500줄 이내로 유지한다. 넘으면 분리를 제안한다 (개발 진행 원칙 5).

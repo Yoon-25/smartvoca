@@ -11,6 +11,9 @@ node_modules/
 .env
 
 # 개인 학습 데이터 (실행 시 생성, 개인 이력이므로 커밋 제외)
+# SQLite 저장소 (ADR-014): DB 파일과 저널, 이전 때 만든 백업 전부
+data/voca.db*
+# 이전 전 CSV·JSON 원본 (ADR-014 이전 도구의 입력)
 data/study_history.csv
 data/progress.json
 data/settings.json

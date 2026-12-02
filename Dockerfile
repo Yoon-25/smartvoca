@@ -18,6 +18,7 @@ COPY src ./src
 COPY data/voca_2000.csv /app/seed/voca_2000.csv
 
 ENV DATA_DIR=/data \
+    DB_PATH=/data/voca.db \
     WORD_SEED=/app/seed/voca_2000.csv
 
 USER 10001

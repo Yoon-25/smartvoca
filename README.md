@@ -38,9 +38,14 @@ python -m src.main
 
 ## 데이터와 DB
 
-- 현재 저장 방식: 단어장은 CSV, 진도·설정은 JSON, 이력은 CSV 파일입니다 (`data/` 또는 컨테이너의 `/data`).
-- 과제 기준 DB: **SQLite** (`DB_PATH=/data/voca.db`)로 전환하는 작업이 남아 있습니다. 전환 전까지는 위 파일 방식으로 동작합니다.
-- 환경변수: `SECRET_KEY`(필수), `DATA_DIR`(데이터 폴더), `WORD_SEED`(최초 단어장 시드), `APP_PREFIX`(프록시가 접두사를 넘길 때만).
+- 저장소: SQLite 파일 하나 (`DB_PATH`, 기본 `data/voca.db`, 컨테이너는 `/data/voca.db`). 단어장, 설정, 진도, 이력을 담는다 (ADR-014).
+- 보고서는 `data/reports/`에 파일로 저장한다.
+- CSV는 단어장 불러오기와 내보내기에 쓴다. 기존 CSV·JSON 데이터는 이전 도구로 옮긴다. 먼저 개수를 확인하고 옮긴다:
+  ```
+  python -m src.storage.migrate_files --data-dir data --db data/voca.db --dry-run
+  python -m src.storage.migrate_files --data-dir data --db data/voca.db
+  ```
+- 환경변수: `SECRET_KEY`(웹 배포에서 필수), `DB_PATH`(DB 파일), `DATA_DIR`(데이터 폴더), `WORD_SEED`(최초 단어장 시드), `APP_PREFIX`(프록시가 접두사를 넘길 때만).
 
 ## 문서
 
