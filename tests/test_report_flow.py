@@ -17,6 +17,9 @@ from src.models.settings import Settings  # noqa: E402
 from src.models.word import Word  # noqa: E402
 from src.services.report_builder import PERIOD_7_DAYS, PERIOD_ALL  # noqa: E402
 from src.storage.history_csv import read_history  # noqa: E402
+from datetime import datetime  # noqa: E402
+from src.models.history_record import ACTIVITY_MEMORIZE, HistoryRecord  # noqa: E402
+from src.storage.db_history import append_records  # noqa: E402
 from src.ui.main_window import MainWindow  # noqa: E402
 from src.ui.report_view import NO_HISTORY_MESSAGE  # noqa: E402
 
@@ -48,12 +51,12 @@ class ReportFlowTest(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp_dir.cleanup)
-        self.history_path = os.path.join(self._temp_dir.name, "study_history.csv")
+        self.db_path = os.path.join(self._temp_dir.name, "voca.db")
         self.reports_dir = os.path.join(self._temp_dir.name, "reports")
         words = [Word(key="apple", english="apple", pos="명사", meanings=["사과"], index=0)]
         self.window = MainWindow(
             words, Settings(), Progress(),
-            os.path.join(self._temp_dir.name, "progress.json"), self.history_path, self.reports_dir,
+            self.db_path, self.reports_dir,
         )
         self.addCleanup(self.window.deleteLater)
         self.view = self.window._report_view
@@ -64,16 +67,15 @@ class ReportFlowTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.reports_dir))
 
     def test_REQ011_history_creates_report_file_and_shows_preview(self):
-        with open(self.history_path, "w", encoding="utf-8", newline="") as history_file:
-            history_file.write("일시,활동,세션ID,영단어,출제방향,유형,정답여부\n")
-            history_file.write("2026-11-17 09:00:00,암기,,apple,암기,암기,\n")
-            history_file.write("깨진 행\n")
+        append_records(self.db_path, [
+            HistoryRecord(timestamp=datetime(2026, 11, 17, 9, 0, 0), activity=ACTIVITY_MEMORIZE,
+                          english="apple", direction="암기", question_type="암기"),
+        ])
 
         self.window._on_report_requested(PERIOD_ALL)
 
         preview = self.view._preview.toPlainText()
         self.assertIn("암기 단어 수: 1개", preview)
-        self.assertIn("무시한 이력 행: 1개", preview)
         saved = os.listdir(self.reports_dir)
         self.assertEqual(len(saved), 1)
         self.assertIn(saved[0], self.view._saved_label.text())

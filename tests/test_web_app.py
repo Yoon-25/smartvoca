@@ -5,14 +5,14 @@
 
 import csv
 import io
-import json
 import os
 import tempfile
 import unittest
 
-from src.storage.json_store import load_progress
-from src.storage.word_csv import load_words
-from src.storage.history_csv import read_records
+from src.models.settings import Settings
+from src.storage import db_state, db_words, word_csv
+from src.storage.db_history import read_records
+from src.storage.db_state import load_progress
 from src.web.app import create_app
 from src.web.controller import StudyController, WebPaths
 
@@ -42,20 +42,26 @@ class WebTestBase(unittest.TestCase):
         self.addCleanup(temp_dir.cleanup)
         root = temp_dir.name
         self.paths = WebPaths(
-            word_file=os.path.join(root, "voca.csv"),
-            settings_file=os.path.join(root, "settings.json"),
-            progress_file=os.path.join(root, "progress.json"),
-            history_file=os.path.join(root, "study_history.csv"),
+            db_file=os.path.join(root, "voca.db"),
+            draft_file=os.path.join(root, "voca_2000.csv.draft"),
             reports_dir=os.path.join(root, "reports"),
         )
-        _write_word_file(self.paths.word_file)
-        with open(self.paths.settings_file, "w", encoding="utf-8") as settings_file:
-            json.dump(SAMPLE_SETTINGS, settings_file)
+        seed_csv = os.path.join(root, "seed.csv")
+        _write_word_file(seed_csv)
+        db_words.seed_words_if_empty(self.paths.db_file, seed_csv)
+        db_state.save_settings(self.paths.db_file, Settings(**SAMPLE_SETTINGS))
 
         self.controller = StudyController.load(self.paths)
         self.app = create_app(self.paths, controller=self.controller)
         self.app.config["TESTING"] = True
         self.client = self.app.test_client()
+
+    def _import_csv_for_test(self, csv_text: str):
+        return self.client.post(
+            "/words/import",
+            data={"file": (io.BytesIO(csv_text.encode("utf-8")), "new.csv")},
+            content_type="multipart/form-data",
+        )
 
 
 class HomeAndWordsTest(WebTestBase):
@@ -75,11 +81,8 @@ class HomeAndWordsTest(WebTestBase):
         self.assertNotIn(">dog<", text)
 
     def test_REQ002_words_page_lists_skipped_rows(self):
-        with open(self.paths.word_file, "a", encoding="utf-8", newline="") as word_file:
-            word_file.write("13,,명사,빈칸\n")
-        controller = StudyController.load(self.paths)
-        client = create_app(self.paths, controller=controller).test_client()
-        text = client.get("/words").get_data(as_text=True)
+        self._import_csv_for_test("번호,영단어,품사,뜻\n1,ant,명사,개미\n2,,명사,빈칸\n")
+        text = self.client.get("/words").get_data(as_text=True)
         self.assertIn("건너뛴 행 (1개)", text)
         self.assertIn("빈 칸", text)
 
@@ -90,7 +93,7 @@ class MemorizeFlowTest(WebTestBase):
         self.client.post("/memorize/start")
         self.client.post("/memorize/reveal")
         self.client.post("/memorize/reveal")  # 같은 카드는 한 번만 기록
-        records = read_records(self.paths.history_file)
+        records = read_records(self.paths.db_file)
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0].activity, "암기")
 
@@ -98,7 +101,7 @@ class MemorizeFlowTest(WebTestBase):
         self.client.post("/memorize/start")
         for _ in range(10):
             self.client.post("/memorize/next")
-        progress = load_progress(self.paths.progress_file)
+        progress = load_progress(self.paths.db_file)
         self.assertEqual(progress.current_day, 2)
         self.assertIsNotNone(progress.last_study_date)
         self.assertIsNone(self.controller.memorize_session)
@@ -106,7 +109,7 @@ class MemorizeFlowTest(WebTestBase):
     def test_REQ003_next_on_last_card_does_not_complete_before_reaching_it(self):
         self.client.post("/memorize/start")
         self.client.post("/memorize/next")
-        self.assertEqual(load_progress(self.paths.progress_file).current_day, 1)
+        self.assertEqual(load_progress(self.paths.db_file).current_day, 1)
         self.assertIsNotNone(self.controller.memorize_session)
 
     def test_REQ003_abandon_keeps_progress(self):
@@ -114,7 +117,7 @@ class MemorizeFlowTest(WebTestBase):
         self.client.post("/memorize/reveal")
         self.client.post("/memorize/abandon")
         self.assertIsNone(self.controller.memorize_session)
-        self.assertEqual(load_progress(self.paths.progress_file).current_day, 1)
+        self.assertEqual(load_progress(self.paths.db_file).current_day, 1)
 
 
 class QuizFlowTest(WebTestBase):
@@ -138,7 +141,7 @@ class QuizFlowTest(WebTestBase):
         result_page = self.client.get("/quiz").get_data(as_text=True)
         self.assertIn("시험 결과", result_page)
         self.assertIn("1 / 2 정답", result_page)
-        records = read_records(self.paths.history_file)
+        records = read_records(self.paths.db_file)
         quiz_rows = [record for record in records if record.activity == "시험"]
         self.assertEqual(len(quiz_rows), 2)
         self.assertEqual(sorted(record.correct for record in quiz_rows), ["O", "X"])
@@ -199,12 +202,10 @@ class SettingsTest(WebTestBase):
 
     def test_REQ005_changing_words_per_day_requires_confirmation(self):
         self.client.post("/settings", data=self._form(words_per_day="15"))
-        with open(self.paths.settings_file, encoding="utf-8") as settings_file:
-            self.assertEqual(json.load(settings_file)["words_per_day"], 10)
+        self.assertEqual(db_state.load_settings(self.paths.db_file).settings.words_per_day, 10)
 
         self.client.post("/settings", data=self._form(words_per_day="15", confirm_change="1"))
-        with open(self.paths.settings_file, encoding="utf-8") as settings_file:
-            self.assertEqual(json.load(settings_file)["words_per_day"], 15)
+        self.assertEqual(db_state.load_settings(self.paths.db_file).settings.words_per_day, 15)
 
     def test_REQ006_out_of_range_ratio_is_rejected(self):
         self.client.post("/settings", data=self._form(prev_review_percent="60"))
@@ -241,7 +242,7 @@ class WordEditTest(WebTestBase):
     """단어장 편집 (ADR-013): 초안 편집, 저장 확인, 백업, 취소, 불러오기, 진행 중 차단."""
 
     def _file_word_count(self) -> int:
-        return len(load_words(self.paths.word_file).words)
+        return len(db_words.load_words(self.paths.db_file).words)
 
     def test_REQ001_add_changes_draft_only_until_saved(self):
         self.client.post("/words/new", data={"english": "zebra", "pos": "명사", "meanings": "얼룩말"})
@@ -259,7 +260,7 @@ class WordEditTest(WebTestBase):
         self.client.post("/words/apple/edit", data={"english": "apple", "pos": "명사", "meanings": "사과 / 열매"})
         self.client.post("/words/save", data={})
         self.assertFalse(self.controller.word_dirty)
-        self.assertEqual(load_words(self.paths.word_file).words[0].meanings, ["사과", "열매"])
+        self.assertEqual(db_words.load_words(self.paths.db_file).words[0].meanings, ["사과", "열매"])
 
     def test_ADR013_layout_change_needs_confirmation_before_save(self):
         self.client.post("/words/new", data={"english": "zebra", "pos": "명사", "meanings": "얼룩말"})
@@ -274,8 +275,8 @@ class WordEditTest(WebTestBase):
     def test_ADR013_save_keeps_previous_file_as_backup(self):
         self.client.post("/words/apple/delete", data={})
         self.client.post("/words/save", data={"confirm_change": "1"})
-        self.assertTrue(os.path.exists(self.paths.word_file + ".bak"))
-        self.assertEqual(len(load_words(self.paths.word_file + ".bak").words), 12)
+        self.assertTrue(os.path.exists(db_words.backup_path_for(self.paths.db_file)))
+        self.assertEqual(len(word_csv.load_words(db_words.backup_path_for(self.paths.db_file)).words), 12)
 
     def test_ADR013_discard_restores_file_contents(self):
         self.client.post("/words/book/delete", data={})
@@ -296,17 +297,11 @@ class WordEditTest(WebTestBase):
         self.assertEqual(self._file_word_count(), 12)
 
     def test_ADR013_skipped_rows_warn_before_save(self):
-        with open(self.paths.word_file, "a", encoding="utf-8", newline="") as word_file:
-            word_file.write("13,,명사,빈칸\n")
-        self.controller = StudyController.load(self.paths)
-        self.app = create_app(self.paths, controller=self.controller)
-        client = self.app.test_client()
-
-        client.post("/words/apple/delete", data={})
-        client.post("/words/save", data={})
+        self._import_csv_for_test("번호,영단어,품사,뜻\n1,ant,명사,개미\n2,,명사,빈칸\n")
+        self.client.post("/words/save", data={})
         self.assertEqual(self._file_word_count(), 12)
-        client.post("/words/save", data={"confirm_change": "1"})
-        self.assertEqual(self._file_word_count(), 11)
+        self.client.post("/words/save", data={"confirm_change": "1"})
+        self.assertEqual(self._file_word_count(), 1)
 
     def test_ADR013_editing_is_blocked_while_learning(self):
         self.controller.start_memorize()
@@ -324,7 +319,7 @@ class DraftProtectionTest(WebTestBase):
     """저장하지 않은 웹 초안 보호 (이슈 #13, ADR-013): 자동 보관, 복원, 저장·취소 시 정리, 종료 경고."""
 
     def _draft_path(self) -> str:
-        return self.paths.word_file + ".draft"
+        return self.paths.draft_file
 
     def _restart(self) -> "StudyController":
         return StudyController.load(self.paths)
@@ -332,8 +327,8 @@ class DraftProtectionTest(WebTestBase):
     def test_ADR013_edit_autosaves_draft_file(self):
         self.client.post("/words/new", data={"english": "zebra", "pos": "명사", "meanings": "얼룩말"})
         self.assertTrue(os.path.exists(self._draft_path()))
-        self.assertEqual(len(load_words(self._draft_path()).words), 13)
-        self.assertEqual(len(load_words(self.paths.word_file).words), 12)
+        self.assertEqual(len(word_csv.load_words(self._draft_path()).words), 13)
+        self.assertEqual(len(db_words.load_words(self.paths.db_file).words), 12)
 
     def test_ADR013_restart_restores_unsaved_draft(self):
         self.client.post("/words/new", data={"english": "zebra", "pos": "명사", "meanings": "얼룩말"})
@@ -341,7 +336,7 @@ class DraftProtectionTest(WebTestBase):
         self.assertEqual(len(restarted.words), 13)
         self.assertTrue(restarted.word_dirty)
         self.assertTrue(restarted.draft_restored)
-        self.assertEqual(len(load_words(self.paths.word_file).words), 12)
+        self.assertEqual(len(db_words.load_words(self.paths.db_file).words), 12)
 
     def test_ADR013_restored_draft_keeps_layout_change_check(self):
         self.client.post("/words/new", data={"english": "zebra", "pos": "명사", "meanings": "얼룩말"})

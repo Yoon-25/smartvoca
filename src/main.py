@@ -4,14 +4,14 @@
 # 파일 위치: src/main.py
 # 실행: 프로젝트 루트에서 `python -m src.main`
 
+import sqlite3
 import sys
 
 from PyQt6 import QtWidgets
 
-from src.paths import DATA_DIR, HISTORY_FILE, PROGRESS_FILE, REPORTS_DIR, SETTINGS_FILE, WORD_FILE
+from src.paths import DATA_DIR, DB_FILE, REPORTS_DIR, WORD_FILE
+from src.storage import db_state, db_words
 from src.storage.instance_lock import AlreadyRunningError, InstanceLock
-from src.storage.json_store import load_progress, load_settings
-from src.storage.word_csv import WordFileError, load_words
 from src.ui.main_window import MainWindow
 
 SKIP_PREVIEW_COUNT = 5
@@ -34,16 +34,22 @@ def main() -> int:
 
 
 def _run_app(app) -> int:
-    settings_result = load_settings(SETTINGS_FILE)
+    # DB를 처음 만들 때 단어장 CSV를 한 번 넣는다 (ADR-014)
+    try:
+        db_words.seed_words_if_empty(DB_FILE, WORD_FILE)
+    except db_words.LegacyDataError as error:
+        QtWidgets.QMessageBox.warning(None, "이전 필요", str(error))
+        return 1
+
+    settings_result = db_state.load_settings(DB_FILE)
     if settings_result.warnings:
         QtWidgets.QMessageBox.warning(None, "설정 경고", "\n".join(settings_result.warnings))
 
     words, skipped = _load_word_list()
-    progress = load_progress(PROGRESS_FILE)
+    progress = db_state.load_progress(DB_FILE)
 
     window = MainWindow(
-        words, settings_result.settings, progress, PROGRESS_FILE, HISTORY_FILE, REPORTS_DIR,
-        word_file_path=WORD_FILE, skipped=skipped, settings_path=SETTINGS_FILE,
+        words, settings_result.settings, progress, DB_FILE, REPORTS_DIR, skipped=skipped,
     )
     window.show()
     return app.exec()
@@ -51,12 +57,9 @@ def _run_app(app) -> int:
 
 def _load_word_list() -> tuple[list, list]:
     try:
-        result = load_words(WORD_FILE)
-    except FileNotFoundError:
-        QtWidgets.QMessageBox.warning(None, "단어장 오류", f"단어장 파일을 찾을 수 없습니다.\n{WORD_FILE}")
-        return [], []
-    except WordFileError as error:
-        QtWidgets.QMessageBox.warning(None, "단어장 오류", f"{error}\n기존 단어장을 사용할 수 없어 빈 단어장으로 시작합니다.")
+        result = db_words.load_words(DB_FILE)
+    except sqlite3.Error as error:
+        QtWidgets.QMessageBox.warning(None, "단어장 오류", f"데이터베이스를 열지 못해 빈 단어장으로 시작합니다.\n{error}")
         return [], []
 
     if result.skipped:

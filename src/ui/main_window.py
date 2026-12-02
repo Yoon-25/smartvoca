@@ -18,8 +18,8 @@ from src.services.quiz_builder import QuizOptions, build_quiz
 from src.services.quiz_session import QuizSession, new_session_id
 from src.services.stats import aggregate
 from src.services.report_builder import build_report, filter_period, save_report
-from src.storage.history_csv import read_history, read_records
-from src.storage.json_store import save_progress, save_settings
+from src.storage.db_history import read_history, read_records
+from src.storage.db_state import save_progress, save_settings
 from src.ui.memorize_view import MemorizeView
 from src.ui.quiz_setup_view import QuizSetupView
 from src.ui.quiz_view import QuizView
@@ -37,20 +37,15 @@ class MainWindow(QtWidgets.QMainWindow):
     """메인 창. 가운데 영역은 QStackedWidget으로 화면을 바꾼다 (UI 설계서 1장)."""
 
     def __init__(self, words: list[Word], settings: Settings, progress: Progress,
-                 progress_path: str, history_path: str, reports_dir: str | None = None,
-                 word_file_path: str = "", skipped: list | None = None,
-                 settings_path: str | None = None, parent=None):
+                 db_path: str, reports_dir: str | None = None,
+                 skipped: list | None = None, parent=None):
         super().__init__(parent)
         self._words = words
         self._settings = settings
         self._progress = progress
-        self._progress_path = progress_path
-        self._history_path = history_path
-        # 보고서 폴더를 생략하면 이력 파일 옆의 reports 폴더를 쓴다 (데이터 설계서 8절)
-        self._reports_dir = reports_dir or os.path.join(os.path.dirname(os.path.abspath(history_path)), "reports")
-        self._word_file_path = word_file_path
-        # 설정 파일을 생략하면 이력 파일 옆의 settings.json을 쓴다
-        self._settings_path = settings_path or os.path.join(os.path.dirname(os.path.abspath(history_path)), "settings.json")
+        self._db_path = db_path
+        # 보고서 폴더를 생략하면 DB 파일 옆의 reports 폴더를 쓴다 (데이터 설계서 8절)
+        self._reports_dir = reports_dir or os.path.join(os.path.dirname(os.path.abspath(db_path)), "reports")
         self._skipped = skipped or []
         self._memorize_view: MemorizeView | None = None
         self._quiz_view: QuizView | None = None
@@ -69,7 +64,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._setup_view = self._create_setup_view()
         self._stack.addWidget(self._setup_view)
         self._word_list_view = WordListView(
-            self._words, self._skipped, self._word_file_path, busy_check=self._is_in_progress,
+            self._words, self._skipped, self._db_path, busy_check=self._is_in_progress,
         )
         self._word_list_view.words_loaded.connect(self._on_words_loaded)
         self._stack.addWidget(self._word_list_view)
@@ -206,7 +201,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if day == 0:
             return
 
-        history = read_records(self._history_path)
+        history = read_records(self._db_path)
         study = build_study_set(
             self._words,
             day,
@@ -219,7 +214,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self._remove_memorize_view()
         self._remove_quiz_view()
-        self._memorize_view = MemorizeView(session, self._history_path)
+        self._memorize_view = MemorizeView(session, self._db_path)
         self._memorize_view.completed.connect(self._on_memorize_completed)
         self._stack.addWidget(self._memorize_view)
         self._stack.setCurrentWidget(self._memorize_view)
@@ -232,7 +227,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self._progress = complete_day(self._progress, day, date.today())
         try:
-            save_progress(self._progress_path, self._progress)
+            save_progress(self._db_path, self._progress)
         except OSError as error:
             QtWidgets.QMessageBox.warning(self, "저장 실패", f"진도를 저장하지 못했습니다.\n{error}")
 
@@ -277,7 +272,7 @@ class MainWindow(QtWidgets.QMainWindow):
         """단어장을 불러오면 홈 요약과 시험 설정의 단어 수를 새 목록에 맞춘다."""
         self._words = words
         self._skipped = skipped
-        self._word_file_path = path
+        self._db_path = path
         self._rebuild_setup_view()
         self._refresh_home()
 
@@ -308,7 +303,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         new_settings = dialog.result_settings()
         try:
-            save_settings(self._settings_path, new_settings)
+            save_settings(self._db_path, new_settings)
         except OSError as error:
             QtWidgets.QMessageBox.warning(
                 self, "저장 실패", f"설정을 저장하지 못했습니다. 기존 설정은 그대로 있습니다.\n(원인: {error})"
@@ -333,7 +328,7 @@ class MainWindow(QtWidgets.QMainWindow):
         today = date.today()
         now = datetime.now()
 
-        loaded = read_history(self._history_path)
+        loaded = read_history(self._db_path)
         if not filter_period(loaded.records, period_days, today):
             view.show_message(NO_HISTORY_MESSAGE)  # 이력이 없으면 파일을 만들지 않는다 (REQ-011)
             return
@@ -366,12 +361,12 @@ class MainWindow(QtWidgets.QMainWindow):
     def _start_quiz(self):
         if self._quiz_options is None:
             return
-        stats = aggregate(read_records(self._history_path))
+        stats = aggregate(read_records(self._db_path))
         questions = build_quiz(self._words, stats, self._quiz_options, random.Random())
         session = QuizSession(session_id=new_session_id(datetime.now()), questions=questions)
 
         self._remove_quiz_view()
-        self._quiz_view = QuizView(session, self._history_path)
+        self._quiz_view = QuizView(session, self._db_path)
         self._quiz_view.go_home.connect(self._go_home)
         self._quiz_view.retry.connect(self._start_quiz)
         self._stack.addWidget(self._quiz_view)

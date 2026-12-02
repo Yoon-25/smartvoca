@@ -18,7 +18,7 @@ from src.services.word_editor import (
     update_word,
     validate_word_input,
 )
-from src.storage.word_csv import BACKUP_SUFFIX, load_words, save_words_with_backup
+from src.storage import db_words, word_csv
 
 
 def _words(*english_words: str) -> list[Word]:
@@ -76,23 +76,23 @@ class OperationsTest(unittest.TestCase):
 
 class BackupSaveTest(unittest.TestCase):
 
-    def test_ADR013_save_keeps_previous_file_as_backup(self):
+    def test_ADR013_save_keeps_previous_words_as_csv_backup(self):
         temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(temp_dir.cleanup)
-        path = os.path.join(temp_dir.name, "voca.csv")
-        save_words_with_backup(path, _words("a1"))
-        backup = save_words_with_backup(path, _words("a1", "b2"))
+        path = os.path.join(temp_dir.name, "voca.db")
+        db_words.save_words_with_backup(path, _words("a1"))
+        backup = db_words.save_words_with_backup(path, _words("a1", "b2"))
 
-        self.assertEqual(backup, path + BACKUP_SUFFIX)
-        self.assertEqual(len(load_words(backup).words), 1)
-        self.assertEqual(len(load_words(path).words), 2)
+        self.assertEqual(backup, db_words.backup_path_for(path))
+        self.assertEqual(len(word_csv.load_words(backup).words), 1)
+        self.assertEqual(len(db_words.load_words(path).words), 2)
 
     def test_ADR013_first_save_creates_no_backup(self):
         temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(temp_dir.cleanup)
-        path = os.path.join(temp_dir.name, "voca.csv")
-        self.assertIsNone(save_words_with_backup(path, _words("a1")))
-        self.assertFalse(os.path.exists(path + BACKUP_SUFFIX))
+        path = os.path.join(temp_dir.name, "voca.db")
+        self.assertIsNone(db_words.save_words_with_backup(path, _words("a1")))
+        self.assertFalse(os.path.exists(db_words.backup_path_for(path)))
 
 
 if __name__ == "__main__":

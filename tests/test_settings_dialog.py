@@ -16,7 +16,7 @@ from PyQt6 import QtWidgets  # noqa: E402
 from src.models.progress import Progress  # noqa: E402
 from src.models.settings import Settings  # noqa: E402
 from src.models.word import Word  # noqa: E402
-from src.storage.json_store import load_settings  # noqa: E402
+from src.storage.db_state import load_settings  # noqa: E402
 from src.ui.main_window import MainWindow  # noqa: E402
 from src.ui.settings_dialog import DAY_CHANGE_QUESTION, SettingsDialog  # noqa: E402
 
@@ -94,10 +94,9 @@ class MainWindowSettingsTest(unittest.TestCase):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp_dir.cleanup)
         self.dir = self._temp_dir.name
-        self.settings_path = os.path.join(self.dir, "settings.json")
-        self.window = MainWindow(make_words(50), Settings(), Progress(),
-                                 os.path.join(self.dir, "p.json"), os.path.join(self.dir, "h.csv"),
-                                 os.path.join(self.dir, "reports"), settings_path=self.settings_path)
+        self.settings_path = os.path.join(self.dir, "voca.db")
+        self.window = MainWindow(make_words(50), Settings(), Progress(), self.settings_path,
+                                 os.path.join(self.dir, "reports"))
         self.addCleanup(self.window.deleteLater)
 
     def test_REQ005_saved_settings_persist_and_update_quiz_setup(self):
@@ -132,7 +131,7 @@ class MainWindowSettingsTest(unittest.TestCase):
         with mock.patch("src.ui.main_window.SettingsDialog", CancelDialog):
             self.window._open_settings()
 
-        self.assertFalse(os.path.exists(self.settings_path))
+        self.assertEqual(load_settings(self.settings_path).settings, Settings())
 
 
 if __name__ == "__main__":

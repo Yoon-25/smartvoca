@@ -16,7 +16,7 @@ from PyQt6 import QtWidgets  # noqa: E402
 from src.models.progress import Progress  # noqa: E402
 from src.models.settings import Settings  # noqa: E402
 from src.models.word import Word  # noqa: E402
-from src.storage.word_csv import load_words  # noqa: E402
+from src.storage import db_words, word_csv  # noqa: E402
 from src.ui.main_window import MainWindow  # noqa: E402
 from src.ui.word_list_view import WordListView  # noqa: E402
 
@@ -73,13 +73,14 @@ class WordListViewTest(unittest.TestCase):
         received = []
         view.words_loaded.connect(lambda words, skipped, p: received.append((words, skipped, p)))
 
-        with mock.patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(path, "")):
+        with mock.patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(path, "")), \
+                mock.patch.object(QtWidgets.QMessageBox, "information"):
             view._on_load_clicked()
 
         words, skipped, loaded_path = received[0]
         self.assertEqual([word.english for word in words], ["apple", "book"])
         self.assertEqual(len(skipped), 1)
-        self.assertEqual(loaded_path, path)
+        self.assertEqual(loaded_path, view._file_path)
         self.assertTrue(view._skip_label.isVisibleTo(view))
 
     def test_REQ001_bad_header_shows_warning_and_keeps_current_list(self):
@@ -106,7 +107,7 @@ class WordListViewTest(unittest.TestCase):
                 mock.patch.object(QtWidgets.QMessageBox, "information"):
             view._on_save_as_clicked()
 
-        reloaded = load_words(path).words
+        reloaded = word_csv.load_words(path).words
         self.assertEqual([(w.english, w.pos, w.meanings) for w in reloaded],
                          [(w.english, w.pos, w.meanings) for w in original])
 
@@ -116,12 +117,12 @@ class WordListViewTest(unittest.TestCase):
         path = self.write_csv("keep.csv", "1,keep,명사,유지\n")
 
         with mock.patch.object(QtWidgets.QFileDialog, "getSaveFileName", return_value=(path, "")), \
-                mock.patch("src.ui.word_list_view.save_words_with_backup", side_effect=OSError("disk full")), \
+                mock.patch("src.storage.word_csv.save_words", side_effect=OSError("disk full")), \
                 mock.patch.object(QtWidgets.QMessageBox, "warning") as warning:
             view._on_save_as_clicked()
 
         warning.assert_called_once()
-        self.assertEqual(load_words(path).words[0].english, "keep")
+        self.assertEqual(word_csv.load_words(path).words[0].english, "keep")
 
 
 class MainWindowWordListTest(unittest.TestCase):
@@ -141,16 +142,68 @@ class MainWindowWordListTest(unittest.TestCase):
             csv_file.write(HEADER + "".join(f"{i},word{i},명사,뜻{i}\n" for i in range(1, 6)))
 
         window = MainWindow(make_words(2), Settings(), Progress(),
-                            os.path.join(self.dir, "p.json"), os.path.join(self.dir, "h.csv"),
-                            os.path.join(self.dir, "reports"))
+                            os.path.join(self.dir, "voca.db"), os.path.join(self.dir, "reports"))
         self.addCleanup(window.deleteLater)
 
-        with mock.patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(path, "")):
+        with mock.patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(path, "")), \
+                mock.patch.object(QtWidgets.QMessageBox, "information"):
             window._word_list_view._on_load_clicked()
 
         self.assertEqual(len(window._words), 5)
         self.assertEqual(window._setup_view._count.maximum(), 5)
         self.assertIn("5개", window._status_label.text())
+
+
+class WordListDbSaveTest(unittest.TestCase):
+    """저장은 DB에 쓰고, CSV 불러오기는 초안으로만 읽는다 (ADR-014)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.dir = temp_dir.name
+        self.db_path = os.path.join(self.dir, "voca.db")
+        db_words.save_words(self.db_path, make_words(3))
+
+    def _view(self) -> WordListView:
+        view = WordListView(db_words.load_words(self.db_path).words, [], self.db_path)
+        self.addCleanup(view.deleteLater)
+        return view
+
+    def test_REQ002_save_writes_database_and_keeps_csv_backup(self):
+        view = self._view()
+        view.delete_entry("w0")
+        with mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Yes), \
+                mock.patch.object(QtWidgets.QMessageBox, "information"):
+            self.assertTrue(view._save_to_db())
+        self.assertEqual(len(db_words.load_words(self.db_path).words), 2)
+        backup = db_words.backup_path_for(self.db_path)
+        self.assertEqual(len(word_csv.load_words(backup).words), 3)
+
+    def test_REQ002_csv_import_is_a_draft_until_saved(self):
+        csv_path = os.path.join(self.dir, "new.csv")
+        with open(csv_path, "w", encoding="utf-8", newline="") as csv_file:
+            csv_file.write(HEADER + "1,new1,명사,새뜻\n")
+        view = self._view()
+        with mock.patch.object(QtWidgets.QMessageBox, "information"):
+            view._reload_csv(csv_path)
+        self.assertTrue(view.has_unsaved_changes())
+        self.assertEqual(len(db_words.load_words(self.db_path).words), 3)
+        with mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Yes), \
+                mock.patch.object(QtWidgets.QMessageBox, "information"):
+            view._save_to_db()
+        self.assertEqual([w.english for w in db_words.load_words(self.db_path).words], ["new1"])
+
+    def test_REQ002_discard_reloads_database(self):
+        view = self._view()
+        view.delete_entry("w0")
+        with mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Yes):
+            view._on_discard_clicked()
+        self.assertEqual(len(view.words), 3)
+        self.assertFalse(view.has_unsaved_changes())
 
 
 if __name__ == "__main__":

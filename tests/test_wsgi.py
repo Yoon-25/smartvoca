@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from src.storage import db_words
 from src.web import wsgi
 
 SEED_ROWS = [("apple", "명사", "사과"), ("book", "명사", "책"), ("cat", "명사", "고양이")]
@@ -40,21 +41,29 @@ class WsgiBuildTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             wsgi.build_app({"DATA_DIR": self.data_dir})
 
-    def test_ISSUE15_first_run_seeds_word_file_into_data_dir(self):
+    def test_ISSUE15_first_run_seeds_database_from_seed_csv(self):
         wsgi.build_app(self.env)
-        word_file = os.path.join(self.data_dir, "voca_2000.csv")
-        self.assertTrue(os.path.exists(word_file))
-        with open(word_file, encoding="utf-8") as word_file_obj:
-            self.assertIn("apple", word_file_obj.read())
+        db_file = os.path.join(self.data_dir, "voca.db")
+        self.assertTrue(os.path.exists(db_file))
+        self.assertEqual([w.english for w in db_words.load_words(db_file).words], ["apple", "book", "cat"])
 
-    def test_ISSUE15_existing_word_file_is_not_overwritten(self):
+    def test_ISSUE15_existing_word_file_seeds_database_and_is_not_changed(self):
         os.makedirs(self.data_dir)
         word_file = os.path.join(self.data_dir, "voca_2000.csv")
         with open(word_file, "w", encoding="utf-8") as existing:
             existing.write("번호,영단어,품사,뜻\n1,keep,명사,유지\n")
         wsgi.build_app(self.env)
+        db_file = os.path.join(self.data_dir, "voca.db")
+        self.assertEqual([w.english for w in db_words.load_words(db_file).words], ["keep"])
         with open(word_file, encoding="utf-8") as existing:
             self.assertIn("keep", existing.read())
+
+    def test_ISSUE15_existing_database_is_not_reseeded(self):
+        wsgi.build_app(self.env)
+        db_file = os.path.join(self.data_dir, "voca.db")
+        db_words.save_words(db_file, [])
+        wsgi.build_app(self.env)
+        self.assertEqual(db_words.load_words(db_file).words, [])
 
     def test_ISSUE15_instance_lock_is_not_used_in_container(self):
         wsgi.build_app(self.env)

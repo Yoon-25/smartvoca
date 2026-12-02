@@ -17,7 +17,10 @@ from src.services.word_editor import (
     update_word,
     validate_word_input,
 )
-from src.storage.word_csv import LoadResult, SkipInfo, WordFileError, load_words, save_words_with_backup
+import sqlite3
+
+from src.storage import db_words, word_csv
+from src.storage.word_csv import SkipInfo, WordFileError
 from src.ui.word_edit_dialog import WordEditDialog
 
 EMPTY_MESSAGE = "단어장이 비어 있습니다. 추가 버튼으로 단어를 넣거나 불러오기로 CSV 파일을 선택하세요."
@@ -41,7 +44,7 @@ class WordListView(QtWidgets.QWidget):
         self._skipped = list(skipped)
         self._file_path = file_path
         self._busy_check = busy_check
-        self._saved_keys = [word.key for word in words]  # 파일에 있는 키 순서 (일차 구성 변경 판정)
+        self._saved_keys = [word.key for word in words]  # DB에 있는 키 순서 (일차 구성 변경 판정)
         self._dirty = False
         self._build_ui()
         self._render()
@@ -60,7 +63,7 @@ class WordListView(QtWidgets.QWidget):
         self._save_button = self._button("저장", self._on_save_clicked)
         self._discard_button = self._button("변경 취소", self._on_discard_clicked)
         load_button = self._button("불러오기…", self._on_load_clicked)
-        save_as_button = self._button("다른 이름으로 저장…", self._on_save_as_clicked)
+        save_as_button = self._button("CSV로 내보내기…", self._on_save_as_clicked)
 
         self._search = QtWidgets.QLineEdit()
         self._search.setPlaceholderText("영단어 또는 뜻 검색")
@@ -236,18 +239,30 @@ class WordListView(QtWidgets.QWidget):
         if day_layout_changed(self._saved_keys, self._words):
             warnings.append("단어 순서나 개수가 바뀌어 일차 구성이 달라집니다. 진도(현재 일차)는 그대로 유지됩니다.")
         if self._skipped:
-            warnings.append(f"건너뛴 행 {len(self._skipped)}개는 저장하면 파일에서 사라집니다. 직전 파일은 .bak으로 남습니다.")
+            warnings.append(f"건너뛴 행 {len(self._skipped)}개는 저장하면 사라집니다. 직전 단어장은 .bak 파일로 남습니다.")
         return warnings
 
     def _on_save_clicked(self):
-        self._save_to(self._file_path)
+        self._save_to_db()
 
     def _on_save_as_clicked(self):
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "단어장 저장", DEFAULT_SAVE_NAME, "CSV 파일 (*.csv)")
-        if path:
-            self._save_to(path)
+        """CSV 파일로 내보낸다. DB의 단어장은 바뀌지 않는다 (DB 저장은 저장 버튼)."""
+        if not self._words:
+            self._warn("내보내기", "내보낼 단어가 없습니다.")
+            return
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "단어장 내보내기", DEFAULT_SAVE_NAME, "CSV 파일 (*.csv)")
+        if not path:
+            return
+        try:
+            word_csv.save_words(path, self._words)
+        except OSError as error:
+            self._warn("내보내기 실패", f"파일을 쓰지 못했습니다. (원인: {error})")
+            return
+        QtWidgets.QMessageBox.information(
+            self, "내보내기", f"{len(self._words):,}개 단어를 CSV로 내보냈습니다.\n{path}\n(DB 저장은 저장 버튼으로 합니다.)"
+        )
 
-    def _save_to(self, path: str) -> bool:
+    def _save_to_db(self) -> bool:
         if not self._words:
             self._warn("저장", "저장할 단어가 없습니다.")
             return False
@@ -255,8 +270,6 @@ class WordListView(QtWidgets.QWidget):
             self._check_not_busy()
         except RuntimeError as error:
             self._warn("저장", str(error))
-            return False
-        if not path:
             return False
 
         warnings = self.save_warnings()
@@ -266,26 +279,25 @@ class WordListView(QtWidgets.QWidget):
                 return False
 
         try:
-            backup = save_words_with_backup(path, self._words)
-        except OSError as error:
-            self._warn("저장 실패", f"파일을 저장하지 못했습니다. 기존 파일은 그대로 있습니다. (원인: {error})")
+            backup = db_words.save_words_with_backup(self._file_path, self._words)
+        except (OSError, sqlite3.Error) as error:
+            self._warn("저장 실패", f"단어장을 저장하지 못했습니다. 기존 단어장은 그대로 있습니다. (원인: {error})")
             return False
 
-        self._file_path = path
         self._saved_keys = [word.key for word in self._words]
         self._skipped = []
         self._dirty = False
         self._render()
-        message = f"{len(self._words):,}개 단어를 저장했습니다.\n{path}"
+        message = f"{len(self._words):,}개 단어를 데이터베이스에 저장했습니다."
         if backup:
-            message += f"\n직전 파일은 {backup}에 남겼습니다."
+            message += f"\n직전 단어장은 {backup}에 남겼습니다."
         QtWidgets.QMessageBox.information(self, "저장", message)
         return True
 
     def _on_discard_clicked(self):
         answer = QtWidgets.QMessageBox.question(self, "변경 취소", "저장하지 않은 변경을 버릴까요?")
-        if answer == QtWidgets.QMessageBox.StandardButton.Yes and self._file_path:
-            self._reload(self._file_path)
+        if answer == QtWidgets.QMessageBox.StandardButton.Yes:
+            self._reload_db()
 
     def _on_load_clicked(self):
         if self._dirty:
@@ -296,13 +308,13 @@ class WordListView(QtWidgets.QWidget):
                 return
         path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "단어장 불러오기", "", "CSV 파일 (*.csv)")
         if path:
-            self._reload(path)
+            self._reload_csv(path)
 
-    def _reload(self, path: str):
-        """파일을 읽어 초안을 바꾼다. 실패하면 현재 단어장을 그대로 둔다."""
+    def _reload_csv(self, path: str):
+        """CSV를 읽어 초안으로 바꾼다. DB에 반영하려면 저장을 눌러야 한다. 실패하면 현재 단어장을 그대로 둔다."""
         try:
             self._check_not_busy()
-            result: LoadResult = load_words(path)
+            result = word_csv.load_words(path)
         except RuntimeError as error:
             self._warn("단어장 오류", str(error))
             return
@@ -318,7 +330,27 @@ class WordListView(QtWidgets.QWidget):
 
         self._words = result.words
         self._skipped = result.skipped
-        self._file_path = path
+        self._dirty = True
+        self._search.clear()
+        self._render()
+        QtWidgets.QMessageBox.information(
+            self, "불러오기", "CSV를 초안으로 읽었습니다. 저장을 눌러야 데이터베이스에 반영됩니다."
+        )
+
+    def _reload_db(self):
+        """DB에 저장된 단어장으로 초안을 되돌린다 (변경 취소)."""
+        try:
+            self._check_not_busy()
+            result = db_words.load_words(self._file_path)
+        except RuntimeError as error:
+            self._warn("단어장 오류", str(error))
+            return
+        except sqlite3.Error as error:
+            self._warn("단어장 오류", f"데이터베이스를 읽지 못해 현재 단어장을 유지합니다.\n{error}")
+            return
+
+        self._words = result.words
+        self._skipped = []
         self._saved_keys = [word.key for word in result.words]
         self._dirty = False
         self._search.clear()

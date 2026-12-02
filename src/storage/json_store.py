@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# 2026-11-04 - smartvoca - 설정(settings.json)과 진도(progress.json) 읽기·쓰기 (REQ-005, REQ-006)
+# 2026-11-04 - smartvoca - 설정(settings.json)과 진도(progress.json) 읽기·쓰기, 검증 규칙 공용화 (REQ-005, REQ-006)
 # 파일 위치: src/storage/json_store.py
 
 import json
@@ -24,14 +24,34 @@ class SettingsLoadResult:
     warnings: list[str] = field(default_factory=list)
 
 
+# --- 파일 입출력 (JSON). 검증은 아래 *_from_mapping 함수를 쓴다 ---
+
 def load_settings(path: str) -> SettingsLoadResult:
-    """설정 파일을 읽는다. 없거나 깨졌으면 기본값을 쓴다.
+    """설정 파일을 읽는다. 없거나 깨졌으면 기본값을 쓴다 (규칙은 settings_from_mapping과 같다)."""
+    return settings_from_mapping(_read_json_object(path))
+
+
+def save_settings(path: str, settings: Settings) -> None:
+    atomic_write_text(path, _dump(settings_to_mapping(settings)))
+
+
+def load_progress(path: str) -> Progress:
+    """진도 파일을 읽는다. 없거나 깨졌으면 current_day=1로 시작한다."""
+    return progress_from_mapping(_read_json_object(path))
+
+
+def save_progress(path: str, progress: Progress) -> None:
+    atomic_write_text(path, _dump(progress_to_mapping(progress)))
+
+
+# --- 공용 규칙 (JSON 파일과 SQLite가 함께 쓴다) ---
+
+def settings_from_mapping(data: dict | None) -> SettingsLoadResult:
+    """키-값 묶음에서 설정을 만든다. None이면 기본값.
 
     범위를 벗어나거나 타입이 다른 키만 기본값으로 바꾸고 경고 목록에 담는다.
-    깨진 JSON 파일은 *.bak으로 이름을 바꾸고 보존한다 (아키텍처 설계서 8절).
     """
     defaults = Settings()
-    data = _read_json_object(path)
     if data is None:
         return SettingsLoadResult(defaults)
 
@@ -51,19 +71,17 @@ def load_settings(path: str) -> SettingsLoadResult:
     return SettingsLoadResult(settings, warnings)
 
 
-def save_settings(path: str, settings: Settings) -> None:
-    data = {
+def settings_to_mapping(settings: Settings) -> dict:
+    return {
         "words_per_day": settings.words_per_day,
         "prev_review_ratio": round(settings.prev_review_ratio, 2),
         "wrong_review_ratio": round(settings.wrong_review_ratio, 2),
         "default_question_count": settings.default_question_count,
     }
-    atomic_write_text(path, _dump(data))
 
 
-def load_progress(path: str) -> Progress:
-    """진도 파일을 읽는다. 없거나 깨졌으면 current_day=1로 시작한다."""
-    data = _read_json_object(path)
+def progress_from_mapping(data: dict | None) -> Progress:
+    """키-값 묶음에서 진도를 만든다. None이거나 값이 틀리면 current_day=1로 시작한다."""
     if data is None:
         return Progress()
 
@@ -74,13 +92,14 @@ def load_progress(path: str) -> Progress:
     return Progress(current_day=current_day, last_study_date=_parse_date(data.get("last_study_date")))
 
 
-def save_progress(path: str, progress: Progress) -> None:
-    data = {
+def progress_to_mapping(progress: Progress) -> dict:
+    return {
         "current_day": progress.current_day,
         "last_study_date": progress.last_study_date.isoformat() if progress.last_study_date else None,
     }
-    atomic_write_text(path, _dump(data))
 
+
+# --- 내부 도우미 ---
 
 def _read_json_object(path: str) -> dict | None:
     """JSON 객체를 읽는다. 파일이 없으면 None. 깨졌으면 *.bak으로 옮기고 None."""

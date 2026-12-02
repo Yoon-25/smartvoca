@@ -16,8 +16,8 @@ from PyQt6 import QtWidgets  # noqa: E402
 from src.models.progress import Progress  # noqa: E402
 from src.models.settings import Settings  # noqa: E402
 from src.models.word import Word  # noqa: E402
-from src.storage.history_csv import read_records  # noqa: E402
-from src.storage.json_store import load_progress  # noqa: E402
+from src.storage.db_history import read_records  # noqa: E402
+from src.storage.db_state import load_progress  # noqa: E402
 from src.ui.main_window import PAGE_HOME, MainWindow  # noqa: E402
 
 
@@ -37,11 +37,11 @@ class MemorizeFlowTest(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp_dir.cleanup)
-        self.progress_path = os.path.join(self._temp_dir.name, "progress.json")
-        self.history_path = os.path.join(self._temp_dir.name, "study_history.csv")
+        self.progress_path = os.path.join(self._temp_dir.name, "voca.db")
+        self.history_path = os.path.join(self._temp_dir.name, "voca.db")
 
     def build_window(self, words: list[Word]) -> MainWindow:
-        window = MainWindow(words, Settings(words_per_day=10), Progress(), self.progress_path, self.history_path)
+        window = MainWindow(words, Settings(words_per_day=10), Progress(), self.progress_path)
         self.addCleanup(window.deleteLater)
         return window
 
@@ -96,12 +96,12 @@ class QuizFlowTest(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp_dir.cleanup)
-        self.history_path = os.path.join(self._temp_dir.name, "study_history.csv")
-        self.progress_path = os.path.join(self._temp_dir.name, "progress.json")
+        self.history_path = os.path.join(self._temp_dir.name, "voca.db")
+        self.progress_path = os.path.join(self._temp_dir.name, "voca.db")
 
     def build_window(self) -> MainWindow:
         words = make_words(5)
-        window = MainWindow(words, Settings(words_per_day=10), Progress(), self.progress_path, self.history_path)
+        window = MainWindow(words, Settings(words_per_day=10), Progress(), self.progress_path)
         self.addCleanup(window.deleteLater)
         return window
 

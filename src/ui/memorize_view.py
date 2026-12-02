@@ -8,7 +8,7 @@ from datetime import datetime
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from src.services.memorize_session import KIND_NEW, MemorizeSession
-from src.storage.history_csv import append_records
+from src.storage.db_history import append_records
 
 
 class MemorizeView(QtWidgets.QWidget):
@@ -17,10 +17,10 @@ class MemorizeView(QtWidgets.QWidget):
     # 마지막 카드에서 "완료"를 누르면 발생한다
     completed = QtCore.pyqtSignal()
 
-    def __init__(self, session: MemorizeSession, history_path: str, parent=None):
+    def __init__(self, session: MemorizeSession, db_path: str, parent=None):
         super().__init__(parent)
         self._session = session
-        self._history_path = history_path
+        self._db_path = db_path
         self._build_ui()
         self._refresh()
 
@@ -114,7 +114,7 @@ class MemorizeView(QtWidgets.QWidget):
         record = self._session.reveal(datetime.now())
         if record is not None:
             try:
-                append_records(self._history_path, [record])
+                append_records(self._db_path, [record])
             except OSError as error:
                 QtWidgets.QMessageBox.warning(self, "저장 실패", f"암기 이력을 저장하지 못했습니다.\n{error}")
         self._refresh()

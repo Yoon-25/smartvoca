@@ -15,7 +15,7 @@ from PyQt6 import QtWidgets  # noqa: E402
 
 from src.models.word import Word  # noqa: E402
 from src.services.word_editor import WordInput  # noqa: E402
-from src.storage.word_csv import BACKUP_SUFFIX, load_words, save_words  # noqa: E402
+from src.storage import db_words, word_csv  # noqa: E402
 from src.ui.word_list_view import WordListView  # noqa: E402
 
 
@@ -37,11 +37,11 @@ class WordEditingFlowTest(unittest.TestCase):
         temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(temp_dir.cleanup)
         self.dir = temp_dir.name
-        self.path = os.path.join(self.dir, "voca.csv")
-        save_words(self.path, make_words(3))
+        self.path = os.path.join(self.dir, "voca.db")
+        db_words.save_words(self.path, make_words(3))
 
     def _view(self, busy=False) -> WordListView:
-        words = load_words(self.path).words
+        words = db_words.load_words(self.path).words
         view = WordListView(words, [], self.path, busy_check=lambda: busy)
         self.addCleanup(view.deleteLater)
         return view
@@ -55,7 +55,7 @@ class WordEditingFlowTest(unittest.TestCase):
         self.assertTrue(view.has_unsaved_changes())
         self.assertEqual([w.english for w in view.words], ["word0", "word2", "cat"])
         self.assertEqual(view.words[0].meanings, ["새 뜻", "다른 뜻"])
-        self.assertEqual(len(load_words(self.path).words), 3)
+        self.assertEqual(len(db_words.load_words(self.path).words), 3)
 
     def test_REQ001_invalid_input_is_rejected_and_draft_unchanged(self):
         view = self._view()
@@ -79,22 +79,22 @@ class WordEditingFlowTest(unittest.TestCase):
         view.delete_entry("word0")
         with mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Yes), \
                 mock.patch.object(QtWidgets.QMessageBox, "information"):
-            saved = view._save_to(self.path)
+            saved = view._save_to_db()
 
         self.assertTrue(saved)
         self.assertFalse(view.has_unsaved_changes())
-        self.assertEqual(len(load_words(self.path).words), 2)
-        self.assertEqual(len(load_words(self.path + BACKUP_SUFFIX).words), 3)
+        self.assertEqual(len(db_words.load_words(self.path).words), 2)
+        self.assertEqual(len(word_csv.load_words(db_words.backup_path_for(self.path)).words), 3)
 
     def test_ADR013_save_is_cancelled_when_user_declines_warning(self):
         view = self._view()
         view.delete_entry("word0")
         with mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.No):
-            saved = view._save_to(self.path)
+            saved = view._save_to_db()
 
         self.assertFalse(saved)
         self.assertTrue(view.has_unsaved_changes())
-        self.assertEqual(len(load_words(self.path).words), 3)
+        self.assertEqual(len(db_words.load_words(self.path).words), 3)
 
     def test_ADR013_meaning_only_edit_saves_without_warning(self):
         view = self._view()
@@ -102,14 +102,14 @@ class WordEditingFlowTest(unittest.TestCase):
         with mock.patch.object(QtWidgets.QMessageBox, "question") as question, \
                 mock.patch.object(QtWidgets.QMessageBox, "information"):
             self.assertEqual(view.save_warnings(), [])
-            view._save_to(self.path)
+            view._save_to_db()
         question.assert_not_called()
-        self.assertEqual(load_words(self.path).words[0].meanings, ["다른 뜻"])
+        self.assertEqual(db_words.load_words(self.path).words[0].meanings, ["다른 뜻"])
 
     def test_ADR013_discard_restores_file_contents(self):
         view = self._view()
         view.delete_entry("word0")
-        view._reload(self.path)
+        view._reload_db()
         self.assertFalse(view.has_unsaved_changes())
         self.assertEqual(len(view.words), 3)
 

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# 2026-11-25 - smartvoca - 배포용 WSGI 진입점: 환경변수 설정, 단어장 시드 복사, 경로 접두사 처리 (과제 배포 요건)
+# 2026-12-02 - smartvoca - 배포용 WSGI 진입점: 환경변수 설정, SQLite 시드, 경로 접두사 처리 (과제 배포 요건, ADR-014)
 # 파일 위치: src/web/wsgi.py
 # 실행(컨테이너): gunicorn -b 0.0.0.0:8080 --workers 1 src.web.wsgi:app
 
 import os
-import shutil
 
 from src.paths import DATA_DIR
+from src.storage import db_words
 from src.web.app import create_app
-from src.web.controller import WebPaths
+from src.web.controller import DRAFT_SUFFIX, WebPaths
 
 # 컨테이너 안에서 단어장 시드 파일의 위치 (Dockerfile이 복사한다)
 SEED_WORD_FILE = os.environ.get("WORD_SEED", "/app/seed/voca_2000.csv")
@@ -34,11 +34,11 @@ class PrefixMiddleware:
         return self._app(environ, start_response)
 
 
-def _seed_data_if_missing(word_file: str, data_dir: str) -> None:
-    """첫 실행 때 단어장이 볼륨에 없으면 시드 파일을 복사한다. 이후에는 볼륨의 파일을 쓴다."""
+def _seed_words_if_empty(db_file: str, word_file: str, data_dir: str) -> None:
+    """DB에 단어가 없으면 볼륨의 단어장 CSV, 없으면 시드 CSV를 한 번 넣는다. 이후에는 DB만 쓴다."""
     os.makedirs(data_dir, exist_ok=True)
-    if not os.path.exists(word_file) and os.path.exists(SEED_WORD_FILE):
-        shutil.copyfile(SEED_WORD_FILE, word_file)
+    source = word_file if os.path.exists(word_file) else SEED_WORD_FILE
+    db_words.seed_words_if_empty(db_file, source)
 
 
 def build_app(environ=None):
@@ -49,13 +49,12 @@ def build_app(environ=None):
         raise RuntimeError("SECRET_KEY 환경변수가 없어 시작할 수 없습니다.")
 
     data_dir = env.get("DATA_DIR") or DATA_DIR
+    db_file = env.get("DB_PATH") or os.path.join(data_dir, "voca.db")
     word_file = os.path.join(data_dir, "voca_2000.csv")
-    _seed_data_if_missing(word_file, data_dir)
+    _seed_words_if_empty(db_file, word_file, data_dir)
     paths = WebPaths(
-        word_file=word_file,
-        settings_file=os.path.join(data_dir, "settings.json"),
-        progress_file=os.path.join(data_dir, "progress.json"),
-        history_file=os.path.join(data_dir, "study_history.csv"),
+        db_file=db_file,
+        draft_file=word_file + DRAFT_SUFFIX,
         reports_dir=os.path.join(data_dir, "reports"),
     )
     app = create_app(paths, secret_key=secret_key)

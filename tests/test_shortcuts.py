@@ -19,7 +19,7 @@ from src.models.settings import Settings  # noqa: E402
 from src.models.word import Word  # noqa: E402
 from src.services.quiz_builder import QuizOptions, build_quiz  # noqa: E402
 from src.services.quiz_session import QuizSession, new_session_id  # noqa: E402
-from src.storage.history_csv import read_records  # noqa: E402
+from src.storage.db_history import read_records  # noqa: E402
 from src.ui.main_window import MainWindow  # noqa: E402
 from src.ui.quiz_view import QuizView  # noqa: E402
 
@@ -37,9 +37,9 @@ class MemorizeShortcutTest(unittest.TestCase):
     def setUp(self):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp_dir.cleanup)
-        self.history_path = os.path.join(self._temp_dir.name, "h.csv")
+        self.history_path = os.path.join(self._temp_dir.name, "voca.db")
         self.window = MainWindow(make_words(3), Settings(words_per_day=10), Progress(),
-                                 os.path.join(self._temp_dir.name, "p.json"), self.history_path,
+                                 self.history_path,
                                  os.path.join(self._temp_dir.name, "reports"))
         self.addCleanup(self.window.deleteLater)
         self.window._start_memorize()
@@ -76,8 +76,7 @@ class QuizShortcutTest(unittest.TestCase):
         self._temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp_dir.cleanup)
         self.window = MainWindow(make_words(6), Settings(words_per_day=10), Progress(),
-                                 os.path.join(self._temp_dir.name, "p.json"),
-                                 os.path.join(self._temp_dir.name, "h.csv"),
+                                 os.path.join(self._temp_dir.name, "voca.db"),
                                  os.path.join(self._temp_dir.name, "reports"))
         self.addCleanup(self.window.deleteLater)
 
@@ -86,7 +85,7 @@ class QuizShortcutTest(unittest.TestCase):
                               per_day=10, today=date(2026, 11, 18))
         questions = build_quiz(make_words(6), {}, options, random.Random(1))
         session = QuizSession(session_id=new_session_id(datetime(2026, 11, 18, 9, 0, 0)), questions=questions)
-        view = QuizView(session, os.path.join(self._temp_dir.name, "h.csv"))
+        view = QuizView(session, os.path.join(self._temp_dir.name, "voca.db"))
         self.addCleanup(view.deleteLater)
 
         self.assertEqual(len(view._choice_buttons), 4)

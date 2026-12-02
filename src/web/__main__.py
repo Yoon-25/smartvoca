@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# 2026-11-25 - smartvoca - 웹 버전 시작점: 127.0.0.1에서 Flask 서버 실행 (웹 버전, 로컬 전용)
+# 2026-12-02 - smartvoca - 웹 버전 시작점: 127.0.0.1에서 Flask 서버 실행, 빈 DB에 단어장 시드 (웹 버전, 로컬 전용, ADR-014)
 # 파일 위치: src/web/__main__.py
 # 실행: 프로젝트 루트에서 `python -m src.web`, 브라우저에서 http://127.0.0.1:5000
 
 import sys
 
-from src.paths import DATA_DIR, HISTORY_FILE, PROGRESS_FILE, REPORTS_DIR, SETTINGS_FILE, WORD_FILE
+from src.paths import DATA_DIR, DB_FILE, REPORTS_DIR, WORD_FILE
+from src.storage import db_words
 from src.storage.instance_lock import AlreadyRunningError, InstanceLock
 from src.web.app import create_app
-from src.web.controller import WebPaths
+from src.web.controller import DRAFT_SUFFIX, WebPaths
 
 # 로컬 전용. 외부 네트워크에 열지 않도록 주소를 고정한다 (ADR-012)
 HOST = "127.0.0.1"
@@ -31,11 +32,14 @@ def main() -> int:
 
 
 def _serve() -> int:
+    try:
+        db_words.seed_words_if_empty(DB_FILE, WORD_FILE)
+    except db_words.LegacyDataError as error:
+        print(f"[중단] {error}")
+        return 1
     paths = WebPaths(
-        word_file=WORD_FILE,
-        settings_file=SETTINGS_FILE,
-        progress_file=PROGRESS_FILE,
-        history_file=HISTORY_FILE,
+        db_file=DB_FILE,
+        draft_file=WORD_FILE + DRAFT_SUFFIX,
         reports_dir=REPORTS_DIR,
     )
     app = create_app(paths)

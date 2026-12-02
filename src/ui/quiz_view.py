@@ -9,7 +9,7 @@ from PyQt6 import QtCore, QtWidgets
 
 from src.services.quiz_builder import TYPE_CHOICE, TYPE_OX, TYPE_SHORT
 from src.services.quiz_session import QuizSession
-from src.storage.history_csv import append_records
+from src.storage.db_history import append_records
 
 
 class QuizView(QtWidgets.QWidget):
@@ -18,10 +18,10 @@ class QuizView(QtWidgets.QWidget):
     go_home = QtCore.pyqtSignal()
     retry = QtCore.pyqtSignal()
 
-    def __init__(self, session: QuizSession, history_path: str, parent=None):
+    def __init__(self, session: QuizSession, db_path: str, parent=None):
         super().__init__(parent)
         self._session = session
-        self._history_path = history_path
+        self._db_path = db_path
         self._choice_group = QtWidgets.QButtonGroup(self)
         self._choice_buttons: list[QtWidgets.QRadioButton] = []
         self._build_ui()
@@ -191,7 +191,7 @@ class QuizView(QtWidgets.QWidget):
             return
         result, record = self._session.submit(answer, datetime.now())
         try:
-            append_records(self._history_path, [record])
+            append_records(self._db_path, [record])
         except OSError as error:
             QtWidgets.QMessageBox.warning(self, "저장 실패", f"시험 이력을 저장하지 못했습니다.\n{error}")
 

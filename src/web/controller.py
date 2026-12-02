@@ -5,6 +5,7 @@
 
 import os
 import random
+import sqlite3
 import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -28,8 +29,7 @@ from src.services.quiz_builder import (
 from src.services.quiz_session import QuizSession, new_session_id
 from src.services.report_builder import build_report, filter_period, save_report
 from src.services.stats import aggregate
-from src.storage.history_csv import append_records, read_history, read_records
-from src.storage.json_store import load_progress, load_settings, save_progress, save_settings
+from src.storage import db_history, db_state, db_words, word_csv
 from src.services.word_editor import (
     WordInput,
     add_word,
@@ -39,7 +39,7 @@ from src.services.word_editor import (
     update_word,
     validate_word_input,
 )
-from src.storage.word_csv import WordFileError, load_words, save_words, save_words_with_backup
+from src.storage.word_csv import WordFileError
 
 DRAFT_SUFFIX = ".draft"  # 저장하지 않은 초안 자동 보관 파일 (이슈 #13)
 
@@ -50,12 +50,10 @@ VALID_TYPES = (TYPE_SHORT, TYPE_CHOICE, TYPE_OX)
 
 @dataclass(frozen=True)
 class WebPaths:
-    """웹이 읽고 쓰는 파일 경로. 데스크톱과 같은 파일을 쓴다 (데이터 설계서 8절)."""
+    """웹이 읽고 쓰는 경로. 단어장·설정·진도·이력은 데스크톱과 같은 DB 파일을 쓴다 (ADR-014)."""
 
-    word_file: str
-    settings_file: str
-    progress_file: str
-    history_file: str
+    db_file: str  # SQLite 파일 (단어장, 설정, 진도, 이력)
+    draft_file: str  # 저장하지 않은 단어 초안 (CSV, ADR-013)
     reports_dir: str
 
 
@@ -111,15 +109,13 @@ class StudyController:
         skipped: list = []
         load_error = ""
         try:
-            result = load_words(paths.word_file)
+            result = db_words.load_words(paths.db_file)
             words, skipped = result.words, result.skipped
-        except FileNotFoundError:
-            load_error = f"단어장 파일을 찾을 수 없습니다: {paths.word_file}"
-        except WordFileError as error:
-            load_error = f"단어장 형식 오류로 빈 단어장으로 시작합니다: {error}"
+        except sqlite3.Error as error:
+            load_error = f"데이터베이스를 열지 못해 빈 단어장으로 시작합니다: {error}"
 
-        settings_result = load_settings(paths.settings_file)
-        progress = load_progress(paths.progress_file)
+        settings_result = db_state.load_settings(paths.db_file)
+        progress = db_state.load_progress(paths.db_file)
         controller = cls(paths, words, skipped, settings_result.settings, progress,
                          warnings=settings_result.warnings, load_error=load_error)
         controller._restore_draft()
@@ -141,7 +137,7 @@ class StudyController:
 
     @property
     def word_file(self) -> str:
-        return self._paths.word_file
+        return self._paths.db_file
 
     @property
     def draft_restored(self) -> bool:
@@ -149,7 +145,7 @@ class StudyController:
 
     @property
     def draft_path(self) -> str:
-        return self._paths.word_file + DRAFT_SUFFIX
+        return self._paths.draft_file
 
     @property
     def settings(self) -> Settings:
@@ -208,7 +204,7 @@ class StudyController:
             day = self._today_day()
             if day == 0:
                 return False
-            history = read_records(self._paths.history_file)
+            history = db_history.read_records(self._paths.db_file)
             study = build_study_set(
                 self._words,
                 day,
@@ -226,7 +222,7 @@ class StudyController:
                 return
             record = self._memorize.reveal(datetime.now())
             if record is not None:
-                append_records(self._paths.history_file, [record])
+                db_history.append_records(self._paths.db_file, [record])
 
     def memorize_previous(self) -> None:
         with self._lock:
@@ -245,7 +241,7 @@ class StudyController:
             session.next()  # 마지막 카드에서는 finished 상태가 된다
             day = session.day
             self._progress = complete_day(self._progress, day, date.today())
-            save_progress(self._paths.progress_file, self._progress)
+            db_state.save_progress(self._paths.db_file, self._progress)
             self._memorize = None
             return day
 
@@ -290,7 +286,7 @@ class StudyController:
             self._build_quiz()
 
     def _build_quiz(self) -> None:
-        stats = aggregate(read_records(self._paths.history_file))
+        stats = aggregate(db_history.read_records(self._paths.db_file))
         questions = build_quiz(self._words, stats, self._quiz_options, random.Random())
         self._quiz = QuizSession(session_id=new_session_id(datetime.now()), questions=questions)
         self._last_result = None
@@ -300,7 +296,7 @@ class StudyController:
             if self._quiz is None:
                 raise RuntimeError("진행 중인 시험이 없습니다.")
             result, record = self._quiz.submit(answer, datetime.now())
-            append_records(self._paths.history_file, [record])
+            db_history.append_records(self._paths.db_file, [record])
             self._last_result = result
             return result
 
@@ -328,7 +324,7 @@ class StudyController:
         if not os.path.exists(self.draft_path):
             return
         try:
-            draft = load_words(self.draft_path)
+            draft = word_csv.load_words(self.draft_path)
         except (WordFileError, OSError, UnicodeDecodeError) as error:
             self.load_error = f"저장하지 않은 초안을 읽지 못해 무시했습니다: {error}"
             return
@@ -339,7 +335,7 @@ class StudyController:
     def _autosave_draft(self) -> None:
         """초안을 보관 파일에 쓴다. 실패해도 편집은 유지하고 원인만 기록한다."""
         try:
-            save_words(self.draft_path, self._words)
+            word_csv.save_words(self.draft_path, self._words)
         except OSError as error:
             self.draft_error = str(error)
         else:
@@ -403,7 +399,7 @@ class StudyController:
             if day_layout_changed(self._saved_keys, self._words):
                 warnings.append("단어 순서나 개수가 바뀌어 일차 구성이 달라집니다. 진도(현재 일차)는 그대로 유지됩니다.")
             if self._skipped:
-                warnings.append(f"건너뛴 행 {len(self._skipped)}개는 저장하면 파일에서 사라집니다. 직전 파일은 .bak으로 남습니다.")
+                warnings.append(f"건너뛴 행 {len(self._skipped)}개는 저장하면 사라집니다. 직전 단어장은 .bak 파일로 남습니다.")
             return warnings
 
     def save_words(self, confirm: bool) -> str | None:
@@ -413,7 +409,7 @@ class StudyController:
             warnings = self.word_save_warnings()
             if warnings and not confirm:
                 raise ValueError(" ".join(warnings))
-            backup = save_words_with_backup(self._paths.word_file, self._words)
+            backup = db_words.save_words_with_backup(self._paths.db_file, self._words)
             self._saved_keys = [word.key for word in self._words]
             self._skipped = []
             self._dirty = False
@@ -425,7 +421,7 @@ class StudyController:
         """저장하지 않은 초안을 버리고 파일에서 다시 읽는다."""
         with self._lock:
             self._ensure_words_editable()
-            self._reload_from(self._paths.word_file)
+            self._reload_from(self._paths.db_file)
             self._draft_restored = False
             self._remove_draft()
 
@@ -434,7 +430,7 @@ class StudyController:
         with self._lock:
             self._ensure_words_editable()
             try:
-                result = load_words(path)
+                result = word_csv.load_words(path)
             except WordFileError as error:
                 raise ValueError(f"단어장 형식이 맞지 않습니다: {error}") from error
             self._words = result.words
@@ -443,7 +439,7 @@ class StudyController:
             self._autosave_draft()
 
     def _reload_from(self, path: str) -> None:
-        result = load_words(path)
+        result = db_words.load_words(path)
         self._words = result.words
         self._skipped = result.skipped
         self._saved_keys = [word.key for word in self._words]
@@ -456,7 +452,7 @@ class StudyController:
         with self._lock:
             if self.in_progress():
                 raise RuntimeError("진행 중인 학습을 끝낸 뒤 설정을 바꿔 주세요.")
-            save_settings(self._paths.settings_file, new_settings)
+            db_state.save_settings(self._paths.db_file, new_settings)
             self._settings = new_settings
 
     # ---------- 보고서 ----------
@@ -466,7 +462,7 @@ class StudyController:
         with self._lock:
             today = date.today()
             now = datetime.now()
-            loaded = read_history(self._paths.history_file)
+            loaded = db_history.read_history(self._paths.db_file)
             if not filter_period(loaded.records, period_days, today):
                 return ReportResult(empty=True)
 
