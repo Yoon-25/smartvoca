@@ -52,3 +52,8 @@ python -m src.main
 ```
 python -m unittest discover -s tests -t .
 ```
+
+## 라이선스
+
+- 코드, 설정, 문서: MIT (`LICENSE`)
+- 데이터(단어장, 사전 대조 자료): CC BY-SA 4.0 (`LICENSE-DATA.md`), 출처는 위키낱말사전과 Wiktionary
