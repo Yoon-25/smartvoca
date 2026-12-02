@@ -81,17 +81,15 @@ LEGACY_FILE_NAMES = ("progress.json", "settings.json", "study_history.csv")
 
 
 class LegacyDataError(RuntimeError):
-    """DB가 처음 만들어지는데 옛 CSV·JSON 학습 데이터가 같은 폴더에 있을 때 발생한다.
-
-    이 경우 빈 DB를 만들면 진도와 이력이 보이지 않게 되므로, 먼저 이전 도구로 옮기게 한다.
-    """
+    """옛 CSV·JSON 학습 데이터를 자동으로 옮기지 못했을 때 발생한다 (원본은 그대로 남는다)."""
 
 
 def seed_words_if_empty(db_path: str, csv_path: str) -> int:
     """DB를 처음 만들 때 CSV 단어장을 한 번 넣는다. 넣은 단어 수를 돌려준다.
 
     이미 채운 적이 있으면(표시가 있으면) 단어가 0개여도 다시 넣지 않는다.
-    DB가 처음 만들어지는데 옛 학습 데이터 파일이 있으면 LegacyDataError를 발생시킨다.
+    DB가 처음 만들어지는데 옛 CSV·JSON 학습 데이터가 있으면 자동으로 옮긴다 (ADR-014).
+    옮기지 못하면 LegacyDataError를 발생시킨다.
     """
     with open_closing(db_path) as conn:
         already = conn.execute("SELECT 1 FROM kv WHERE name = ?", (SEED_FLAG,)).fetchone()
@@ -101,11 +99,20 @@ def seed_words_if_empty(db_path: str, csv_path: str) -> int:
     folder = os.path.dirname(os.path.abspath(db_path))
     legacy = [name for name in LEGACY_FILE_NAMES if os.path.exists(os.path.join(folder, name))]
     if legacy:
-        raise LegacyDataError(
-            "옛 학습 데이터 파일이 있어 데이터베이스를 새로 만들 수 없습니다: "
-            + ", ".join(legacy)
-            + ". 먼저 python -m src.storage.migrate_files 로 옮기세요."
-        )
+        # 순환 import를 피하려고 함수 안에서 가져온다
+        from src.storage.migrate_files import import_legacy
+
+        error = import_legacy(folder, db_path)
+        if error:
+            raise LegacyDataError(error)
+        imported = load_words(db_path).words
+        if imported or not os.path.exists(csv_path):
+            return len(imported)
+        # 옛 데이터에 단어가 없으면 단어장 CSV로 채운다
+        seeded = word_csv.load_words(csv_path).words
+        save_words(db_path, seeded)
+        return len(seeded)
+
     if not os.path.exists(csv_path):
         return 0
     seeded = word_csv.load_words(csv_path).words

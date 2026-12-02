@@ -115,6 +115,29 @@ def _db_has_data(db_path: str) -> bool:
         conn.close()
 
 
+def _matches(plan: MigrationPlan, after: dict) -> bool:
+    """옮긴 DB 값이 원본 검증 결과와 같은지 확인한다."""
+    return (
+        after["words"] == len(plan.words)
+        and after["history"] == len(plan.history_records)
+        and after["settings"] == settings_from_mapping(plan.settings_mapping).settings
+        and after["progress"] == progress_from_mapping(plan.progress_mapping)
+    )
+
+
+def import_legacy(data_dir: str, db_path: str) -> str | None:
+    """DB가 처음 만들어질 때 옛 CSV·JSON을 자동으로 옮긴다 (원본은 바꾸지 않는다).
+
+    성공하면 None, 실패하면 사람이 읽을 오류 메시지를 돌려준다.
+    DB가 비어 있다고 가정하므로 기존 데이터를 덮어쓰지 않는다.
+    """
+    plan = read_plan(data_dir)
+    apply_plan(plan, db_path)
+    if _matches(plan, count_db(db_path)):
+        return None
+    return "옛 학습 데이터를 옮겼지만 값이 일치하지 않습니다. 원본 파일은 그대로 있습니다. 이전 도구로 다시 확인하세요."
+
+
 def run(data_dir: str, db_path: str, dry_run: bool, force: bool) -> int:
     plan = read_plan(data_dir)
     print(f"[원본] 단어 {len(plan.words)}개, 이력 {len(plan.history_records)}개, "
@@ -139,12 +162,7 @@ def run(data_dir: str, db_path: str, dry_run: bool, force: bool) -> int:
     apply_plan(plan, db_path)
     after = count_db(db_path)
 
-    ok = (
-        after["words"] == len(plan.words)
-        and after["history"] == len(plan.history_records)
-        and after["settings"] == settings_from_mapping(plan.settings_mapping).settings
-        and after["progress"] == progress_from_mapping(plan.progress_mapping)
-    )
+    ok = _matches(plan, after)
     print(f"[DB] 단어 {after['words']}개, 이력 {after['history']}개 기록")
     print("[검증] 통과" if ok else "[검증] 실패: 원본과 DB 값이 다릅니다.")
     return 0 if ok else 2

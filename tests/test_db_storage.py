@@ -82,17 +82,33 @@ class WordStoreTest(DatabaseBase):
         self.assertEqual(db_words.seed_words_if_empty(self.db_path, seed_csv), 0)
         self.assertEqual(db_words.load_words(self.db_path).words, [])
 
-    def test_ADR014_legacy_files_block_first_creation_of_database(self):
+    def test_ADR014_legacy_progress_is_imported_on_first_creation(self):
         seed_csv = os.path.join(self.dir, "seed.csv")
         with open(seed_csv, "w", encoding="utf-8", newline="") as csv_file:
             csv_file.write("번호,영단어,품사,뜻\n1,seed1,명사,씨앗\n")
-        os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
-        with open(os.path.join(os.path.dirname(self.db_path), "progress.json"), "w", encoding="utf-8") as legacy:
+        folder = os.path.dirname(self.db_path)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "progress.json"), "w", encoding="utf-8") as legacy:
             legacy.write('{"current_day": 3}')
 
-        with self.assertRaises(db_words.LegacyDataError):
-            db_words.seed_words_if_empty(self.db_path, seed_csv)
-        self.assertEqual(db_words.load_words(self.db_path).words, [])
+        self.assertEqual(db_words.seed_words_if_empty(self.db_path, seed_csv), 1)
+        self.assertEqual(db_state.load_progress(self.db_path).current_day, 3)
+        self.assertEqual([w.english for w in db_words.load_words(self.db_path).words], ["seed1"])
+        self.assertTrue(os.path.exists(os.path.join(folder, "progress.json")))
+
+    def test_ADR014_legacy_word_csv_and_history_are_imported_automatically(self):
+        folder = os.path.dirname(self.db_path)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "voca_2000.csv"), "w", encoding="utf-8", newline="") as csv_file:
+            csv_file.write("번호,영단어,품사,뜻\n1,old1,명사,옛뜻\n2,old2,명사,옛뜻2\n")
+        with open(os.path.join(folder, "study_history.csv"), "w", encoding="utf-8", newline="") as history_file:
+            history_file.write("일시,활동,세션ID,영단어,출제방향,유형,정답여부\n"
+                               "2026-11-18 09:00:00,암기,,old1,암기,암기,\n")
+
+        db_words.seed_words_if_empty(self.db_path, os.path.join(folder, "voca_2000.csv"))
+        self.assertEqual([w.english for w in db_words.load_words(self.db_path).words], ["old1", "old2"])
+        self.assertEqual(len(db_history.read_records(self.db_path)), 1)
+        self.assertTrue(os.path.exists(os.path.join(folder, "study_history.csv")))
 
     def test_ADR014_seed_is_skipped_when_csv_is_missing(self):
         self.assertEqual(db_words.seed_words_if_empty(self.db_path, os.path.join(self.dir, "none.csv")), 0)
