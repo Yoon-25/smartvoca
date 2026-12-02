@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+{% if load_error %}
+  <div class="flash error">{{ load_error }}</div>
+{% endif %}
+
+<section class="card hero landing-hero">
+  <div class="hero-row">
+  <div class="hero-text">
+  <p class="slogan-lead">단어장 만들 시간에</p>
+  <h1 class="slogan"><span class="slogan-em">하나라도 더 외우자</span></h1>
+  <p class="slogan-sub">2,000개 영단어를 일차별로 외우고, 시험으로 확인합니다.</p>
+  <div class="actions left">
+    <a class="button" href="{{ url_for('today_page') }}">오늘의 학습 시작하기</a>
+  </div>
+  <div class="chips">
+    <span class="chip">전체 단어 {{ "{:,}".format(info.total_words) }}개</span>
+    <span class="chip">하루 {{ info.per_day }}개</span>
+    <span class="chip">{% if info.last_study %}마지막 학습 {{ info.last_study.isoformat() }}{% else %}아직 학습 기록 없음{% endif %}</span>
+  </div>
+  </div>
+  <img class="hero-art" src="{{ url_for('static', filename='img/wordbook_hero.png') }}" alt="단어장과 돋보기 그림">
+  </div>
+</section>
+
+<div class="menu-grid">
+  <a class="menu-card" href="{{ url_for('today_page') }}">
+    <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7.5 18.5 3.5 20.5l2-4Z"/><path d="M14.5 5.5l3 3"/></svg></span>
+    <span class="menu-text">
+      <span class="title">오늘의 학습</span>
+      <span class="desc">오늘 일차 단어를 암기하고 뜻을 확인합니다.</span>
+    </span>
+  </a>
+  <a class="menu-card" href="{{ url_for('quiz_setup_page') }}">
+    <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="M8.5 12l2 2 3.5-3.5"/><path d="M8.5 17h7"/></svg></span>
+    <span class="menu-text">
+      <span class="title">시험 보기</span>
+      <span class="desc">단답형, 4지선다, OX로 외운 단어를 확인합니다.</span>
+    </span>
+  </a>
+  <a class="menu-card" href="{{ url_for('words_page') }}">
+    <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v16H6.5A2.5 2.5 0 0 0 4 20.5Z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M8 7h8"/><path d="M8 11h6"/></svg></span>
+    <span class="menu-text">
+      <span class="title">단어장</span>
+      <span class="desc">단어를 찾아보고 추가, 수정, 삭제합니다.</span>
+    </span>
+  </a>
+  <a class="menu-card" href="{{ url_for('report_page') }}">
+    <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 16v-4"/><path d="M12 16V8"/><path d="M16 16v-6"/></svg></span>
+    <span class="menu-text">
+      <span class="title">보고서</span>
+      <span class="desc">기간별 학습량과 자주 틀린 단어를 봅니다.</span>
+    </span>
+  </a>
+</div>
+{% endblock %}

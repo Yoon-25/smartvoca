@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}스마트 보카{% endblock %}</title>
   <style>
+    @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=EB+Garamond:wght@500;700&family=Noto+Serif+KR:wght@400;600;800&display=swap');
+    /* 여기어때 잘난체 (Jalnan, 산돌구름 배포). 설치된 글꼴을 쓰거나 static/fonts/Jalnan.woff2 파일을 둔다 */
+    @font-face { font-family: "Jalnan"; src: local("Jalnan"), local("Jalnan Gothic"), url("/static/fonts/Jalnan.woff2") format("woff2"); font-display: swap; }
     :root {
       --primary: #3b5bdb;
       --primary-dark: #2f4ac0;
@@ -167,7 +170,40 @@
     .center { text-align: center; }
     .empty { text-align: center; padding: 36px 12px; color: var(--muted); }
 
+    /* 홈 (처음 화면) */
+    .landing-hero { padding: 44px 36px 36px; margin-bottom: 22px; position: relative; overflow: hidden; }
+    .landing-hero::after { content: ""; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px; border-radius: 50%; background: rgba(255,255,255,.12); }
+    .landing-hero .slogan-lead { font-size: 17px; font-weight: 600; opacity: .88; margin: 0 0 6px; }
+    .landing-hero h1.slogan { font-size: 40px; font-weight: 900; letter-spacing: -.8px; line-height: 1.25; margin: 0 0 14px; color: #fff; }
+    .slogan-em { background: linear-gradient(transparent 62%, var(--accent) 62%, var(--accent) 92%, transparent 92%); padding: 0 2px; }
+    .landing-hero .slogan-sub { font-size: 16px; opacity: .92; margin: 0 0 26px; }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 22px; }
+    .chip { background: rgba(255,255,255,.18); color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+    .menu-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .menu-card { display: flex; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); text-decoration: none; color: var(--text); transition: transform .12s, border-color .12s; }
+    .menu-card:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .menu-icon { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(135deg, var(--primary-soft), #dfe6ff); color: var(--primary); display: grid; place-items: center; font-weight: 900; font-size: 18px; }
+    .menu-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .menu-card .title { font-weight: 800; font-size: 17px; }
+    .menu-card .desc { color: var(--muted); font-size: 14px; }
+    /* 제목 글꼴: 잘난체(설치되어 있으면 우선). 없으면 임시로 Black Han Sans(구글 폰트, 오픈 라이선스). 본문은 기본 글꼴 유지 */
+    .brand, .page-title, .landing-hero h1.slogan, .menu-card .title, .hero .day, .score, .big, .prompt {
+      font-family: "Jalnan", "Black Han Sans", "Pretendard", "Malgun Gothic", sans-serif;
+    }
+    /* 단어장 글꼴 (Noto Serif KR, EB Garamond: SIL Open Font License) */
+    .wordbook { font-family: "Noto Serif KR", "Batang", serif; }
+    .wordbook .page-title { font-family: "EB Garamond", "Noto Serif KR", serif; font-size: 30px; letter-spacing: -.2px; }
+    .wordbook td.en { font-family: "EB Garamond", Georgia, serif; font-size: 18px; font-weight: 700; }
+    .wordbook td.pos { font-style: italic; }
+    .hero-row { display: flex; align-items: center; gap: 28px; position: relative; z-index: 1; }
+    .hero-text { flex: 1; min-width: 0; }
+    .hero-art { width: 200px; height: 200px; object-fit: contain; flex: 0 0 auto; position: relative; z-index: 1; filter: drop-shadow(0 8px 18px rgba(16,24,40,.25)); }
+    .menu-icon svg { width: 26px; height: 26px; }
+
     @media (max-width: 640px) {
+      .menu-grid { grid-template-columns: 1fr; }
+      .hero-row { flex-direction: column-reverse; align-items: flex-start; gap: 16px; }
+      .hero-art { width: 120px; height: 120px; }
       .topbar-inner { height: auto; padding: 12px 16px; flex-wrap: wrap; gap: 10px; }
       .nav a { padding: 7px 9px; font-size: 14px; }
       .stats { grid-template-columns: 1fr; }
@@ -183,6 +219,7 @@
     <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark">V</span>스마트 보카</a>
     <nav class="nav">
       <a href="{{ url_for('home') }}" class="{{ 'active' if request.endpoint == 'home' }}">홈</a>
+      <a href="{{ url_for('today_page') }}" class="{{ 'active' if request.endpoint == 'today_page' }}">오늘의 학습</a>
       <a href="{{ url_for('memorize_page') }}" class="{{ 'active' if request.endpoint in ('memorize_page',) }}">암기</a>
       <a href="{{ url_for('quiz_setup_page') }}" class="{{ 'active' if request.endpoint in ('quiz_setup_page', 'quiz_page') }}">시험</a>
       <a href="{{ url_for('words_page') }}" class="{{ 'active' if request.endpoint == 'words_page' }}">단어장</a>

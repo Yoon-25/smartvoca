@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="wordbook">
 <h1 class="page-title">단어장</h1>
 <p class="page-sub">{{ word_file }} · 전체 {{ "{:,}".format(total) }}개</p>
 
@@ -96,4 +97,5 @@
   </table>
 </div>
 {% endif %}
+</div>
 {% endblock %}

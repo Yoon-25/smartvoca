@@ -5,6 +5,8 @@
 # 실행: 프로젝트 루트에서 `python -m src.web`, 브라우저에서 http://127.0.0.1:5000
 
 import sys
+import threading
+import webbrowser
 
 from src.paths import DATA_DIR, DB_FILE, REPORTS_DIR, WORD_FILE
 from src.storage import db_words
@@ -15,6 +17,7 @@ from src.web.controller import DRAFT_SUFFIX, WebPaths
 # 로컬 전용. 외부 네트워크에 열지 않도록 주소를 고정한다 (ADR-012)
 HOST = "127.0.0.1"
 PORT = 5000
+URL = f"http://{HOST}:{PORT}"
 
 
 def main() -> int:
@@ -24,6 +27,7 @@ def main() -> int:
         lock.acquire()
     except AlreadyRunningError as error:
         print(f"[중단] {error}")
+        print(f"이미 실행 중인 웹 서버가 있으면 브라우저에서 {URL} 을 여세요.")
         return 1
     try:
         return _serve()
@@ -44,7 +48,9 @@ def _serve() -> int:
     )
     app = create_app(paths)
     controller = app.config["CONTROLLER"]
-    print(f"스마트 보카 웹 버전: http://{HOST}:{PORT} (종료: Ctrl+C)")
+    print(f"스마트 보카 웹 버전: {URL} (종료: Ctrl+C)")
+    # 서버가 뜬 뒤 기본 브라우저에서 처음 화면을 연다 (실패해도 서버는 계속 실행한다)
+    threading.Timer(1.5, lambda: webbrowser.open(URL)).start()
     try:
         # debug=False: 디버거 콘솔은 로컬이라도 열지 않는다
         app.run(host=HOST, port=PORT, debug=False)

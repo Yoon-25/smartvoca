@@ -46,6 +46,11 @@ def create_app(paths: WebPaths, controller: StudyController | None = None,
 
     @app.get("/")
     def home():
+        # 처음 화면: 오늘의 학습으로 들어가는 안내와 메뉴 (1일차 화면은 /today)
+        return render_template("landing.html", info=ctrl.home_info(), load_error=ctrl.load_error)
+
+    @app.get("/today")
+    def today_page():
         return render_template(
             "home.html",
             info=ctrl.home_info(),
@@ -64,7 +69,7 @@ def create_app(paths: WebPaths, controller: StudyController | None = None,
     def memorize_start():
         if not ctrl.start_memorize():
             flash("학습할 단어가 없습니다. 단어장을 확인하세요.", "error")
-            return redirect(url_for("home"))
+            return redirect(url_for("today_page"))
         return redirect(url_for("memorize_page"))
 
     @app.post("/memorize/reveal")
@@ -83,13 +88,13 @@ def create_app(paths: WebPaths, controller: StudyController | None = None,
         if completed_day is None:
             return redirect(url_for("memorize_page"))
         flash(f"{completed_day}일차 암기를 마쳤습니다. 다음 학습은 {ctrl.today_day()}일차입니다.", "success")
-        return redirect(url_for("home"))
+        return redirect(url_for("today_page"))
 
     @app.post("/memorize/abandon")
     def memorize_abandon():
         ctrl.memorize_abandon()
         flash("진행 중이던 암기를 그만뒀습니다. 진도는 바뀌지 않았습니다.", "info")
-        return redirect(url_for("home"))
+        return redirect(url_for("today_page"))
 
     # ---------- 시험 ----------
 
@@ -97,7 +102,7 @@ def create_app(paths: WebPaths, controller: StudyController | None = None,
     def quiz_setup_page():
         if not ctrl.words:
             flash("단어장이 비어 있어 시험을 시작할 수 없습니다.", "error")
-            return redirect(url_for("home"))
+            return redirect(url_for("today_page"))
         return render_template(
             "quiz_setup.html",
             word_count=len(ctrl.words),
@@ -163,7 +168,7 @@ def create_app(paths: WebPaths, controller: StudyController | None = None,
     @app.post("/quiz/abandon")
     def quiz_abandon():
         ctrl.quiz_abandon()
-        return redirect(url_for("home"))
+        return redirect(url_for("today_page"))
 
     # ---------- 단어장 ----------
 
@@ -331,7 +336,7 @@ def create_app(paths: WebPaths, controller: StudyController | None = None,
             flash(str(error), "error")
             return redirect(url_for("settings_page"))
         flash("설정을 저장했습니다.", "success")
-        return redirect(url_for("home"))
+        return redirect(url_for("today_page"))
 
     # ---------- 보고서 ----------
 

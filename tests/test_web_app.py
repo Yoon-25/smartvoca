@@ -66,12 +66,33 @@ class WebTestBase(unittest.TestCase):
 
 class HomeAndWordsTest(WebTestBase):
 
-    def test_REQ001_home_shows_today_day_and_range(self):
-        response = self.client.get("/")
+    def test_REQ001_today_page_shows_today_day_and_range(self):
+        response = self.client.get("/today")
         self.assertEqual(response.status_code, 200)
         text = response.get_data(as_text=True)
         self.assertIn("1일차", text)
         self.assertIn("단어 1 ~ 10", text)
+
+    def test_REQ001_home_is_landing_with_menu_and_no_day_screen(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        text = response.get_data(as_text=True)
+        self.assertIn("하나라도 더 외우자", text)
+        self.assertIn("오늘의 학습 시작하기", text)
+        self.assertIn('href="/today"', text)
+        self.assertNotIn("단어 1 ~ 10", text)
+        self.assertIn("시험 보기", text)
+
+    def test_REQ001_home_shows_wordbook_image_and_icons(self):
+        text = self.client.get("/").get_data(as_text=True)
+        self.assertIn("/static/img/wordbook_hero.png", text)
+        self.assertEqual(self.client.get("/static/img/wordbook_hero.png").status_code, 200)
+        self.assertEqual(text.count('class="menu-icon"'), 4)
+
+    def test_REQ001_title_font_is_declared_with_local_fallback(self):
+        text = self.client.get("/").get_data(as_text=True)
+        self.assertIn('font-family: "Jalnan"', text)
+        self.assertIn('local("Jalnan")', text)
 
     def test_REQ002_words_page_filters_by_english_or_meaning(self):
         response = self.client.get("/words?q=고양이")
