@@ -1,0 +1,164 @@
+Refreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+* check (ID 139025190005)
+  ✓ Set up job
+  * Build hadolint/hadolint-action@v3.1.0
+  * Run actions/checkout@v4
+  * 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  * 1. 빌드 (리포 루트 Dockerfile)
+  * 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  * 3. 앱 실행 (서버와 같은 조건)
+  * 4. 첫 화면 응답 (30초 안에)
+  * 5. 첫 화면 링크 점검
+  * 6. 재시작 후 응답과 데이터 위치
+  * 7. 이미지 크기
+  * 실패하면 앱 로그
+Refreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+* check (ID 139025190005)
+  ✓ Set up job
+  ✓ Build hadolint/hadolint-action@v3.1.0
+  * Run actions/checkout@v4
+  * 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  * 1. 빌드 (리포 루트 Dockerfile)
+  * 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  * 3. 앱 실행 (서버와 같은 조건)
+  * 4. 첫 화면 응답 (30초 안에)
+  * 5. 첫 화면 링크 점검
+  * 6. 재시작 후 응답과 데이터 위치
+  * 7. 이미지 크기
+  * 실패하면 앱 로그
+  * Post Run actions/checkout@v4
+Refreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+* check (ID 139025190005)
+  ✓ Set up job
+  ✓ Build hadolint/hadolint-action@v3.1.0
+  ✓ Run actions/checkout@v4
+  ✓ 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  * 1. 빌드 (리포 루트 Dockerfile)
+  * 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  * 3. 앱 실행 (서버와 같은 조건)
+  * 4. 첫 화면 응답 (30초 안에)
+  * 5. 첫 화면 링크 점검
+  * 6. 재시작 후 응답과 데이터 위치
+  * 7. 이미지 크기
+  * 실패하면 앱 로그
+  * Post Run actions/checkout@v4
+Refreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+* check (ID 139025190005)
+  ✓ Set up job
+  ✓ Build hadolint/hadolint-action@v3.1.0
+  ✓ Run actions/checkout@v4
+  ✓ 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  ✓ 1. 빌드 (리포 루트 Dockerfile)
+  * 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  * 3. 앱 실행 (서버와 같은 조건)
+  * 4. 첫 화면 응답 (30초 안에)
+  * 5. 첫 화면 링크 점검
+  * 6. 재시작 후 응답과 데이터 위치
+  * 7. 이미지 크기
+  * 실패하면 앱 로그
+  * Post Run actions/checkout@v4
+Refreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+* check (ID 139025190005)
+  ✓ Set up job
+  ✓ Build hadolint/hadolint-action@v3.1.0
+  ✓ Run actions/checkout@v4
+  ✓ 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  ✓ 1. 빌드 (리포 루트 Dockerfile)
+  ✓ 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  * 3. 앱 실행 (서버와 같은 조건)
+  * 4. 첫 화면 응답 (30초 안에)
+  * 5. 첫 화면 링크 점검
+  * 6. 재시작 후 응답과 데이터 위치
+  * 7. 이미지 크기
+  * 실패하면 앱 로그
+  * Post Run actions/checkout@v4
+Refreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+* check (ID 139025190005)
+  ✓ Set up job
+  ✓ Build hadolint/hadolint-action@v3.1.0
+  ✓ Run actions/checkout@v4
+  ✓ 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  ✓ 1. 빌드 (리포 루트 Dockerfile)
+  ✓ 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  ✓ 3. 앱 실행 (서버와 같은 조건)
+  ✓ 4. 첫 화면 응답 (30초 안에)
+  ✓ 5. 첫 화면 링크 점검
+  * 6. 재시작 후 응답과 데이터 위치
+  * 7. 이미지 크기
+  * 실패하면 앱 로그
+  * Post Run actions/checkout@v4
+Refreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+* check (ID 139025190005)
+  ✓ Set up job
+  ✓ Build hadolint/hadolint-action@v3.1.0
+  ✓ Run actions/checkout@v4
+  ✓ 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  ✓ 1. 빌드 (리포 루트 Dockerfile)
+  ✓ 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  ✓ 3. 앱 실행 (서버와 같은 조건)
+  ✓ 4. 첫 화면 응답 (30초 안에)
+  ✓ 5. 첫 화면 링크 점검
+  ✓ 6. 재시작 후 응답과 데이터 위치
+  ✓ 7. 이미지 크기
+  - 실패하면 앱 로그
+  * Post Run actions/checkout@v4
+✓ main docker-check · 45561239675
+Triggered via push less than a minute ago
+
+JOBS
+✓ check in 32s (ID 139025190005)
+  ✓ Set up job
+  ✓ Build hadolint/hadolint-action@v3.1.0
+  ✓ Run actions/checkout@v4
+  ✓ 0. Hadolint (참고용 — 실패로 처리하지 않음)
+  ✓ 1. 빌드 (리포 루트 Dockerfile)
+  ✓ 2. 서버 환경 준비 (인터넷 차단 네트워크, PostgreSQL, 앞단 nginx)
+  ✓ 3. 앱 실행 (서버와 같은 조건)
+  ✓ 4. 첫 화면 응답 (30초 안에)
+  ✓ 5. 첫 화면 링크 점검
+  ✓ 6. 재시작 후 응답과 데이터 위치
+  ✓ 7. 이미지 크기
+  - 실패하면 앱 로그
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+
+ANNOTATIONS
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+check: .github#2
+
+exit=0
